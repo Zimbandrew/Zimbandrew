@@ -1,0 +1,19 @@
+{
+  "name": "MetWith — Meeting Records",
+  "short_name": "MetWith",
+  "description": "Voice-activated app to record people you meet, with date/time, place and contact details.",
+  "start_url": ".",
+  "scope": ".",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0b1120",
+  "theme_color": "#0f766e",
+  "icons": [
+    {
+      "src": "icons/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

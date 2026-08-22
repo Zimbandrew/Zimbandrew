@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0f766e" />
+  <meta name="description" content="Voice-activated app to record people you meet — name, date/time, where you met and contact details." />
+  <title>MetWith — Meeting Records</title>
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="icons/icon.svg" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+  <header class="app-header">
+    <h1>MetWith</h1>
+    <p class="tagline">People you meet — by voice</p>
+  </header>
+
+  <main id="main">
+    <!-- LIST VIEW -->
+    <section id="view-list" class="view">
+      <div class="search-row">
+        <input type="search" id="search" placeholder="Search name, place, notes…" autocomplete="off" />
+        <button id="search-mic" class="icon-btn mic" title="Search by voice" aria-label="Search by voice">🎤</button>
+      </div>
+      <div id="records" class="records"></div>
+      <p id="empty-state" class="empty-state hidden">
+        No records yet.<br />Tap the big button below and just start talking.
+      </p>
+    </section>
+
+    <!-- FORM VIEW -->
+    <section id="view-form" class="view hidden">
+      <form id="record-form" autocomplete="off">
+        <input type="hidden" id="record-id" />
+
+        <label class="field">
+          <span>Name</span>
+          <div class="input-with-mic">
+            <input type="text" id="f-name" required placeholder="Who did you meet?" />
+            <button type="button" class="icon-btn mic" data-target="f-name" aria-label="Dictate name">🎤</button>
+          </div>
+        </label>
+
+        <label class="field">
+          <span>Date &amp; time</span>
+          <div class="input-with-mic">
+            <input type="datetime-local" id="f-when" required />
+            <button type="button" class="icon-btn" id="now-btn" title="Set to now" aria-label="Set to now">⏱️</button>
+          </div>
+        </label>
+
+        <label class="field">
+          <span>Where you met</span>
+          <div class="input-with-mic">
+            <input type="text" id="f-place" placeholder="Place or event" />
+            <button type="button" class="icon-btn mic" data-target="f-place" aria-label="Dictate place">🎤</button>
+          </div>
+        </label>
+
+        <label class="field">
+          <span>Contact details</span>
+          <div class="input-with-mic">
+            <textarea id="f-contact" rows="2" placeholder="Phone, email, company…"></textarea>
+            <button type="button" class="icon-btn mic" data-target="f-contact" aria-label="Dictate contact details">🎤</button>
+          </div>
+        </label>
+
+        <label class="field">
+          <span>Notes</span>
+          <div class="input-with-mic">
+            <textarea id="f-notes" rows="3" placeholder="Anything worth remembering"></textarea>
+            <button type="button" class="icon-btn mic" data-target="f-notes" aria-label="Dictate notes">🎤</button>
+          </div>
+        </label>
+
+        <div class="form-actions">
+          <button type="button" id="cancel-btn" class="btn ghost">Cancel</button>
+          <button type="submit" id="save-btn" class="btn primary">Save</button>
+        </div>
+      </form>
+    </section>
+  </main>
+
+  <!-- Voice capture overlay -->
+  <div id="voice-overlay" class="overlay hidden" role="dialog" aria-live="polite">
+    <div class="overlay-card">
+      <div class="pulse" id="pulse"></div>
+      <p class="listening-label" id="listening-label">Listening…</p>
+      <p class="heard" id="heard"></p>
+      <button type="button" id="voice-stop" class="btn ghost">Stop</button>
+    </div>
+  </div>
+
+  <!-- Bottom action bar -->
+  <nav class="bottom-bar">
+    <button id="export-btn" class="bar-btn" title="Back up your data">⬇️ Export</button>
+    <button id="add-voice-btn" class="fab" title="Add by voice">🎙️</button>
+    <button id="import-btn" class="bar-btn" title="Restore from a backup">⬆️ Import</button>
+    <input type="file" id="import-file" accept="application/json,.json" hidden />
+  </nav>
+
+  <div id="toast" class="toast hidden"></div>
+
+  <script src="js/app.js"></script>
+</body>
+</html>
