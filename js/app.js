@@ -227,6 +227,7 @@
     { key: "notes", label: "Any notes? Or say 'skip'.", target: "f-notes" },
   ];
   let activeRec = null;
+  let activeRun = null; // the interview in progress; each run has its own "stopped" marker
 
   function speak(text) {
     return new Promise((resolve) => {
@@ -256,18 +257,23 @@
     openForm(null); // fresh form, prefilled with current date/time
     overlay.classList.remove("hidden");
     const draft = {};
+    const run = { stopped: false };
+    activeRun = run;
 
     for (const step of STEPS) {
       listeningLabel.textContent = step.label;
       heardEl.textContent = "";
       await speak(step.label);
+      if (run.stopped) return;
       const said = await listenOnce();
+      if (run.stopped) return; // discard the half-finished answer
       if (said && !isSkip(said)) {
         draft[step.key] = said;
         $(step.target).value = said;
       }
     }
 
+    activeRun = null;
     overlay.classList.add("hidden");
     window.speechSynthesis && window.speechSynthesis.cancel();
     toast("Review and save");
@@ -285,9 +291,12 @@
   }
 
   $("voice-stop").addEventListener("click", () => {
-    if (activeRec) activeRec.stop();
+    if (activeRun) activeRun.stopped = true;
+    activeRun = null;
+    if (activeRec) activeRec.abort();
     overlay.classList.add("hidden");
     window.speechSynthesis && window.speechSynthesis.cancel();
+    toast("Stopped. Finish by typing, then Save.");
   });
 
   $("add-voice-btn").addEventListener("click", runVoiceFlow);
