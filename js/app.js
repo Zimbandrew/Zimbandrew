@@ -296,7 +296,7 @@
     if (activeRec) activeRec.abort();
     overlay.classList.add("hidden");
     window.speechSynthesis && window.speechSynthesis.cancel();
-    toast("Stopped. Finish by typing, then Save.");
+    toast("Interview stopped. Type the rest, then tap Save.");
   });
 
   $("add-voice-btn").addEventListener("click", runVoiceFlow);
