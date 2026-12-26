@@ -1,5 +1,5 @@
 /* MetWith service worker — caches the app shell for offline use. */
-const CACHE = "metwith-v3";
+const CACHE = "metwith-v4";
 const ASSETS = [
   ".",
   "index.html",

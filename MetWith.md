@@ -50,7 +50,15 @@ microphone on `localhost` or HTTPS — on a phone you'll want the GitHub Pages H
 - **⬇️ Export:** Save a backup file (JSON) of all your records.
 - **⬆️ Import:** Restore from a backup — handy when moving to a new phone.
 
-Tap any record in the list to **edit** or **delete** it.
+Tap any record in the list to **edit**, **delete**, or **📇 Add to Contacts** it.
+
+### Adding someone to your phone's Contacts
+
+Open a saved record and tap **📇 Add to Contacts**. Your phone creates a contact card from
+the name and details and offers to save it to your address book (on iPhone: tap **Create New
+Contact** or **Add to Existing Contact**). The date, place and notes are kept in the contact's
+*notes* field so you remember where you met. *(This is one-way — MetWith → your Contacts. A web
+app can't silently change your address book, so you confirm each one; that's an Apple rule.)*
 
 ---
 

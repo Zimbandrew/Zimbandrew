@@ -110,6 +110,54 @@
     // "aborted" (we stopped it on purpose) needs no message.
   }
 
+  // ---------- Contact card (vCard) ----------
+  // Build a standard vCard so the phone can add the person to its Contacts app.
+  function vcardEscape(s) {
+    return String(s || "")
+      .replace(/\\/g, "\\\\").replace(/\n/g, "\\n")
+      .replace(/,/g, "\\,").replace(/;/g, "\\;");
+  }
+  function splitName(name) {
+    const parts = String(name || "").trim().split(/\s+/).filter(Boolean);
+    if (parts.length <= 1) return { first: parts[0] || "", last: "" };
+    return { first: parts.slice(0, -1).join(" "), last: parts[parts.length - 1] };
+  }
+  function buildVCard(r) {
+    const nm = (r.name || "").trim() || "Unknown";
+    const { first, last } = splitName(nm);
+    const contact = r.contact || "";
+    const emails = contact.match(/[^\s,;]+@[^\s,;]+\.[^\s,;]+/g) || [];
+    // A phone is a run of 7+ digits, allowing +, spaces, (), - and dots.
+    const phones = contact.match(/\+?\d[\d\s().\-]{5,}\d/g) || [];
+    const lines = [
+      "BEGIN:VCARD", "VERSION:3.0",
+      "N:" + vcardEscape(last) + ";" + vcardEscape(first) + ";;;",
+      "FN:" + vcardEscape(nm),
+    ];
+    emails.forEach((e) => lines.push("EMAIL;TYPE=INTERNET:" + vcardEscape(e.trim())));
+    phones.forEach((p) => lines.push("TEL;TYPE=CELL:" + vcardEscape(p.trim())));
+    const note = [];
+    if (r.when) note.push("Met: " + fmtWhen(r.when));
+    if (r.place) note.push("Where: " + r.place);
+    if (contact) note.push("Contact: " + contact);
+    if (r.notes) note.push(r.notes);
+    if (note.length) lines.push("NOTE:" + vcardEscape(note.join("\n")));
+    lines.push("END:VCARD");
+    return lines.join("\r\n");
+  }
+  function addToContacts(r) {
+    const blob = new Blob([buildVCard(r)], { type: "text/vcard;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = ((r.name || "contact").replace(/[^\w.\-]+/g, "_") || "contact") + ".vcf";
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 2000);
+    toast("Opening the contact card — choose “Add to Contacts”.", 4500);
+  }
+
   // ---------- Rendering ----------
   function render() {
     const q = searchEl.value.trim().toLowerCase();
@@ -154,11 +202,21 @@
     $("f-contact").value = r ? r.contact || "" : "";
     $("f-notes").value = r ? r.notes || "" : "";
 
-    // (re)build the delete button only when editing
+    // (re)build the per-record buttons only when editing an existing record
     const actions = form.querySelector(".form-actions");
     const existing = $("delete-btn");
     if (existing) existing.remove();
+    const existingContact = $("contact-btn");
+    if (existingContact) existingContact.remove();
     if (r) {
+      const addc = document.createElement("button");
+      addc.type = "button";
+      addc.id = "contact-btn";
+      addc.className = "btn contacts";
+      addc.textContent = "📇 Add to Contacts";
+      addc.addEventListener("click", () => addToContacts(r));
+      actions.insertAdjacentElement("beforebegin", addc);
+
       const del = document.createElement("button");
       del.type = "button";
       del.id = "delete-btn";
@@ -299,6 +357,37 @@
   let activeRec = null;
   let activeRun = null; // the interview in progress; each run has its own "stopped" marker
 
+  // Pick the nicest available voice. Apple's actual "Siri" voice isn't exposed to
+  // web apps, but iPhones/iPads offer high-quality system voices that sound close;
+  // we prefer a local, enhanced/premium voice in the user's language.
+  let preferredVoice = null;
+  function pickVoice() {
+    if (!("speechSynthesis" in window)) return null;
+    const voices = window.speechSynthesis.getVoices() || [];
+    if (!voices.length) return null;
+    const lang = navigator.language || "en-US";
+    const base = lang.split("-")[0].toLowerCase();
+    const inLang = voices.filter((v) => v.lang && v.lang.toLowerCase().startsWith(base));
+    const pool = inLang.length ? inLang : voices;
+    const niceNames = ["siri", "samantha", "serena", "martha", "nicky", "aaron",
+      "karen", "moira", "daniel", "arthur", "catherine", "google"];
+    function score(v) {
+      let s = 0;
+      const n = (v.name || "").toLowerCase();
+      if (v.localService) s += 2;
+      if (v.lang && v.lang.toLowerCase() === lang.toLowerCase()) s += 2;
+      if (n.includes("enhanced") || n.includes("premium")) s += 3;
+      if (niceNames.some((p) => n.includes(p))) s += 2;
+      return s;
+    }
+    return pool.slice().sort((a, b) => score(b) - score(a))[0] || null;
+  }
+  if ("speechSynthesis" in window) {
+    preferredVoice = pickVoice();
+    // Voices often load asynchronously; refresh when they arrive.
+    window.speechSynthesis.onvoiceschanged = () => { preferredVoice = pickVoice(); };
+  }
+
   function speak(text) {
     return new Promise((resolve) => {
       if (!("speechSynthesis" in window)) return resolve();
@@ -306,6 +395,8 @@
         window.speechSynthesis.cancel();
         const u = new SpeechSynthesisUtterance(text);
         u.lang = navigator.language || "en-US";
+        if (!preferredVoice) preferredVoice = pickVoice();
+        if (preferredVoice) u.voice = preferredVoice;
         u.onend = resolve;
         u.onerror = resolve;
         window.speechSynthesis.speak(u);
