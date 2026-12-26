@@ -77,6 +77,15 @@ back up**, and don't clear the browser's site data unless you've exported first.
 
 ## Voice support
 
-Voice uses the browser's built-in **Web Speech API**. It works in **Chrome** (Android/desktop)
-and **Safari** (iOS 14.5+). If a browser doesn't support it, the app still works — you can type
-into the fields normally.
+How voice works depends on your device:
+
+- **iPhone & iPad:** Apple's Safari does **not** support in-page voice recognition, so the app
+  uses your **keyboard's own microphone** instead — the 🎤 key next to the space bar. Tap any
+  box (or tap the app's 🎤 / the big 🎙️ button, which opens the box for you), then press the
+  keyboard's 🎤 key and start talking. Tap **Done** / the keyboard when finished, then **Save**.
+  *(If the keyboard has no 🎤 key, switch Dictation on in **Settings → General → Keyboard →
+  Enable Dictation**.)*
+- **Android & desktop (Chrome):** the app's own 🎤 and 🎙️ buttons record directly using the
+  browser's built-in **Web Speech API** — tap, allow the microphone once, and speak.
+
+Either way, you can always just **type** into the fields if you prefer.

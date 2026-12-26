@@ -5,6 +5,15 @@
   const STORE_KEY = "metwith.records.v1";
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 
+  // Apple's Safari (iPhone/iPad) does not support the Web Speech API for
+  // dictation — and even when it pretends to, it's unreliable. On those
+  // devices we fall back to the keyboard's own built-in microphone key, which
+  // always works. `keyboardMode` is true whenever we should use that fallback.
+  const isIOS =
+    /iPad|iPhone|iPod/.test(navigator.userAgent) ||
+    (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  const keyboardMode = !SR || isIOS;
+
   // ---------- DOM ----------
   const $ = (id) => document.getElementById(id);
   const viewList = $("view-list");
@@ -53,11 +62,23 @@
     return String(s || "").replace(/[&<>"']/g, (c) =>
       ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   }
-  function toast(msg) {
+  function toast(msg, ms) {
     toastEl.textContent = msg;
     toastEl.classList.remove("hidden");
     clearTimeout(toast._t);
-    toast._t = setTimeout(() => toastEl.classList.add("hidden"), 2600);
+    toast._t = setTimeout(() => toastEl.classList.add("hidden"), ms || 2600);
+  }
+
+  // Focus a field so the on-screen keyboard appears, and remind the user to use
+  // the keyboard's built-in microphone key. Used on iPhone/iPad (keyboardMode).
+  function focusForKeyboardDictation(field) {
+    if (!field) return;
+    field.focus();
+    try {
+      const end = field.value.length;
+      field.setSelectionRange(end, end);
+    } catch (e) { /* some input types don't allow setSelectionRange */ }
+    toast("Now tap the 🎤 on your keyboard and start talking.", 5000);
   }
 
   // ---------- Rendering ----------
@@ -195,6 +216,11 @@
   document.querySelectorAll(".icon-btn.mic[data-target]").forEach((btn) => {
     btn.addEventListener("click", () => {
       const field = $(btn.dataset.target);
+      // iPhone/iPad: no reliable Web Speech API — send them to the keyboard mic.
+      if (keyboardMode) {
+        focusForKeyboardDictation(field);
+        return;
+      }
       if (btn.classList.contains("listening") && btn._rec) {
         btn._rec.stop();
         return;
@@ -211,6 +237,10 @@
   // ---------- Search by voice ----------
   $("search-mic").addEventListener("click", () => {
     const btn = $("search-mic");
+    if (keyboardMode) {
+      focusForKeyboardDictation(searchEl);
+      return;
+    }
     btn.classList.add("listening");
     recognise({
       onInterim: (t) => { searchEl.value = t; render(); },
@@ -249,9 +279,16 @@
   }
 
   async function runVoiceFlow() {
-    if (!SR) {
-      toast("Voice input isn't supported here. Try Chrome or Safari, then add by hand.");
+    // iPhone/iPad (and any browser without the Web Speech API): open a fresh
+    // record and point the user at their keyboard's microphone key, which is
+    // the reliable way to dictate on those devices.
+    if (keyboardMode) {
       openForm(null);
+      focusForKeyboardDictation($("f-name"));
+      toast(
+        "Tap each box, then press the 🎤 on your keyboard to talk. Tap Save when done.",
+        6000
+      );
       return;
     }
     openForm(null); // fresh form, prefilled with current date/time
@@ -338,6 +375,32 @@
     };
     reader.readAsText(file);
   });
+
+  // ---------- First-run voice tip (iPhone/iPad only) ----------
+  // Shown once so users know to use the keyboard's microphone key. Dismissal is
+  // remembered; wrapped in try/catch because localStorage can be unavailable.
+  function maybeShowKeyboardTip() {
+    if (!keyboardMode) return;
+    let dismissed = false;
+    try { dismissed = localStorage.getItem("metwith.voicetip.dismissed") === "1"; } catch (e) {}
+    if (dismissed) return;
+
+    const note = document.createElement("div");
+    note.className = "voice-note";
+    note.innerHTML =
+      "<span>🎤 <strong>Voice tip:</strong> tap any box, then press the microphone key " +
+      "on your phone's keyboard and start talking.</span>";
+    const close = document.createElement("button");
+    close.type = "button";
+    close.textContent = "Got it";
+    close.addEventListener("click", () => {
+      note.remove();
+      try { localStorage.setItem("metwith.voicetip.dismissed", "1"); } catch (e) {}
+    });
+    note.appendChild(close);
+    viewList.insertBefore(note, viewList.firstChild);
+  }
+  maybeShowKeyboardTip();
 
   // ---------- Service worker (offline) ----------
   if ("serviceWorker" in navigator) {
