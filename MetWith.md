@@ -77,15 +77,16 @@ back up**, and don't clear the browser's site data unless you've exported first.
 
 ## Voice support
 
-How voice works depends on your device:
+The app always tries the **best voice method your device supports**, automatically:
 
-- **iPhone & iPad:** Apple's Safari does **not** support in-page voice recognition, so the app
-  uses your **keyboard's own microphone** instead — the 🎤 key next to the space bar. Tap any
-  box (or tap the app's 🎤 / the big 🎙️ button, which opens the box for you), then press the
-  keyboard's 🎤 key and start talking. Tap **Done** / the keyboard when finished, then **Save**.
-  *(If the keyboard has no 🎤 key, switch Dictation on in **Settings → General → Keyboard →
-  Enable Dictation**.)*
-- **Android & desktop (Chrome):** the app's own 🎤 and 🎙️ buttons record directly using the
-  browser's built-in **Web Speech API** — tap, allow the microphone once, and speak.
+- **If your device can do true "tap-and-talk"** (Android, desktop Chrome, and **newer iPhones /
+  iPads**): tap the big **🎙️** button and the app interviews you out loud — who you met, where,
+  their contact details, notes — and you just answer. Or tap the **🎤** beside any single box to
+  dictate just that one. Allow the microphone the first time it asks.
+- **If your device can't** (older iPhone/iPad Safari): the app automatically switches to your
+  **keyboard's own microphone** — tap a box, press the **🎤** key next to the space bar, and
+  talk. A one-time tip explains this, and the app remembers your device's choice.
+  *(If the keyboard has no 🎤 key, turn it on in **Settings → General → Keyboard → Enable
+  Dictation**.)*
 
-Either way, you can always just **type** into the fields if you prefer.
+You never have to choose — the app works it out. And you can always just **type** instead.

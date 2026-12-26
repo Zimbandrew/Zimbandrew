@@ -5,14 +5,22 @@
   const STORE_KEY = "metwith.records.v1";
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 
-  // Apple's Safari (iPhone/iPad) does not support the Web Speech API for
-  // dictation — and even when it pretends to, it's unreliable. On those
-  // devices we fall back to the keyboard's own built-in microphone key, which
-  // always works. `keyboardMode` is true whenever we should use that fallback.
+  // We prefer the device's OWN speech recognition (true tap-and-talk) whenever
+  // the browser exposes it — including newer iPhone/iPad versions. Only when it
+  // is absent, or proves broken at runtime (older iOS Safari sometimes exposes
+  // it but it fails), do we fall back to the keyboard's built-in microphone key.
   const isIOS =
     /iPad|iPhone|iPod/.test(navigator.userAgent) ||
     (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
-  const keyboardMode = !SR || isIOS;
+  let engineBroken = false; // set true once the speech engine fails at runtime
+  try { engineBroken = localStorage.getItem("metwith.speech.broken") === "1"; } catch (e) {}
+  // Errors that mean the engine itself isn't usable (as opposed to the user just
+  // not speaking). On these we switch that device to the keyboard-mic fallback.
+  const ENGINE_FAILURES = [
+    "service-not-allowed", "audio-capture", "network",
+    "language-not-supported", "construct-failed", "start-failed", "unsupported",
+  ];
+  function useKeyboard() { return !SR || engineBroken; }
 
   // ---------- DOM ----------
   const $ = (id) => document.getElementById(id);
@@ -70,7 +78,7 @@
   }
 
   // Focus a field so the on-screen keyboard appears, and remind the user to use
-  // the keyboard's built-in microphone key. Used on iPhone/iPad (keyboardMode).
+  // the keyboard's built-in microphone key. Used when no speech engine works.
   function focusForKeyboardDictation(field) {
     if (!field) return;
     field.focus();
@@ -79,6 +87,27 @@
       field.setSelectionRange(end, end);
     } catch (e) { /* some input types don't allow setSelectionRange */ }
     toast("Now tap the 🎤 on your keyboard and start talking.", 5000);
+  }
+
+  // Permanently switch this device to keyboard dictation (remembered), used when
+  // the speech engine turns out not to work. Sends the user to the keyboard mic.
+  function markEngineBroken(field) {
+    engineBroken = true;
+    try { localStorage.setItem("metwith.speech.broken", "1"); } catch (e) {}
+    maybeShowKeyboardTip();
+    if (field) focusForKeyboardDictation(field);
+  }
+
+  // Decide what to do when speech recognition reports an error.
+  function handleSpeechError(err, field) {
+    if (ENGINE_FAILURES.indexOf(err) !== -1 || (err === "not-allowed" && isIOS)) {
+      markEngineBroken(field); // engine unusable here — fall back to keyboard
+    } else if (err === "not-allowed") {
+      toast("Microphone permission is blocked. Enable it in your browser settings.", 5000);
+    } else if (err === "no-speech") {
+      toast("Didn't catch that — try again.");
+    }
+    // "aborted" (we stopped it on purpose) needs no message.
   }
 
   // ---------- Rendering ----------
@@ -176,13 +205,20 @@
   searchEl.addEventListener("input", render);
 
   // ---------- Speech recognition core ----------
-  function recognise({ continuous = false, onResult, onInterim, onEnd } = {}) {
+  function recognise({ continuous = false, onResult, onInterim, onEnd, onError } = {}) {
     if (!SR) {
-      toast("Voice input isn't supported in this browser. Try Chrome or Safari.");
+      onError && onError("unsupported");
       onEnd && onEnd(null);
       return null;
     }
-    const rec = new SR();
+    let rec;
+    try {
+      rec = new SR();
+    } catch (e) {
+      onError && onError("construct-failed");
+      onEnd && onEnd(null);
+      return null;
+    }
     rec.lang = navigator.language || "en-US";
     rec.interimResults = true;
     rec.continuous = continuous;
@@ -197,18 +233,18 @@
       }
       onInterim && onInterim((finalText + interim).trim());
     };
-    rec.onerror = (ev) => {
-      if (ev.error === "not-allowed" || ev.error === "service-not-allowed") {
-        toast("Microphone permission is blocked. Enable it in your browser settings.");
-      } else if (ev.error === "no-speech") {
-        toast("Didn't catch that — try again.");
-      }
-    };
+    rec.onerror = (ev) => { onError && onError(ev.error); };
     rec.onend = () => {
       onResult && onResult(finalText.trim());
       onEnd && onEnd(finalText.trim());
     };
-    try { rec.start(); } catch (e) { /* already started */ }
+    try {
+      rec.start();
+    } catch (e) {
+      onError && onError("start-failed");
+      onEnd && onEnd("");
+      return null;
+    }
     return rec;
   }
 
@@ -216,8 +252,8 @@
   document.querySelectorAll(".icon-btn.mic[data-target]").forEach((btn) => {
     btn.addEventListener("click", () => {
       const field = $(btn.dataset.target);
-      // iPhone/iPad: no reliable Web Speech API — send them to the keyboard mic.
-      if (keyboardMode) {
+      // No usable speech engine (older iOS, etc.) — use the keyboard's mic key.
+      if (useKeyboard()) {
         focusForKeyboardDictation(field);
         return;
       }
@@ -229,23 +265,27 @@
       const base = field.value ? field.value.trim() + " " : "";
       btn._rec = recognise({
         onInterim: (t) => { field.value = base + t; },
+        onError: (err) => handleSpeechError(err, field),
         onEnd: () => { btn.classList.remove("listening"); btn._rec = null; },
       });
+      if (!btn._rec) btn.classList.remove("listening");
     });
   });
 
   // ---------- Search by voice ----------
   $("search-mic").addEventListener("click", () => {
     const btn = $("search-mic");
-    if (keyboardMode) {
+    if (useKeyboard()) {
       focusForKeyboardDictation(searchEl);
       return;
     }
     btn.classList.add("listening");
-    recognise({
+    const rec = recognise({
       onInterim: (t) => { searchEl.value = t; render(); },
+      onError: (err) => handleSpeechError(err, searchEl),
       onEnd: () => btn.classList.remove("listening"),
     });
+    if (!rec) btn.classList.remove("listening");
   });
 
   // ---------- Guided "Add by voice" flow ----------
@@ -278,11 +318,20 @@
     return /^(skip|none|no|nothing|n\/a)\.?$/i.test((t || "").trim());
   }
 
+  // Fall out of the spoken interview and let the user finish on the keyboard.
+  function bailToKeyboard(run) {
+    if (run) run.stopped = true;
+    activeRun = null;
+    if (activeRec) { try { activeRec.abort(); } catch (e) {} activeRec = null; }
+    overlay.classList.add("hidden");
+    window.speechSynthesis && window.speechSynthesis.cancel();
+    markEngineBroken($("f-name")); // remembers keyboard mode and focuses the form
+  }
+
   async function runVoiceFlow() {
-    // iPhone/iPad (and any browser without the Web Speech API): open a fresh
-    // record and point the user at their keyboard's microphone key, which is
-    // the reliable way to dictate on those devices.
-    if (keyboardMode) {
+    // No usable speech engine: open a fresh record and point the user at their
+    // keyboard's microphone key — the reliable way to dictate on those devices.
+    if (useKeyboard()) {
       openForm(null);
       focusForKeyboardDictation($("f-name"));
       toast(
@@ -294,7 +343,7 @@
     openForm(null); // fresh form, prefilled with current date/time
     overlay.classList.remove("hidden");
     const draft = {};
-    const run = { stopped: false };
+    const run = { stopped: false, engineFailed: false };
     activeRun = run;
 
     for (const step of STEPS) {
@@ -302,7 +351,8 @@
       heardEl.textContent = "";
       await speak(step.label);
       if (run.stopped) return;
-      const said = await listenOnce();
+      const said = await listenOnce(run);
+      if (run.engineFailed) { bailToKeyboard(run); return; } // engine died mid-run
       if (run.stopped) return; // discard the half-finished answer
       if (said && !isSkip(said)) {
         draft[step.key] = said;
@@ -317,12 +367,18 @@
   }
 
   // Listen for a single utterance, resolve when the user pauses / stops.
-  function listenOnce() {
+  function listenOnce(run) {
     return new Promise((resolve) => {
       activeRec = recognise({
         onInterim: (t) => { heardEl.textContent = t; },
+        onError: (err) => {
+          if (run && (ENGINE_FAILURES.indexOf(err) !== -1 || (err === "not-allowed" && isIOS))) {
+            run.engineFailed = true;
+          }
+        },
         onEnd: (t) => { activeRec = null; resolve(t || ""); },
       });
+      if (!activeRec && run) run.engineFailed = true;
       if (!activeRec) resolve("");
     });
   }
@@ -380,7 +436,8 @@
   // Shown once so users know to use the keyboard's microphone key. Dismissal is
   // remembered; wrapped in try/catch because localStorage can be unavailable.
   function maybeShowKeyboardTip() {
-    if (!keyboardMode) return;
+    if (!useKeyboard()) return;
+    if (document.querySelector(".voice-note")) return; // already on screen
     let dismissed = false;
     try { dismissed = localStorage.getItem("metwith.voicetip.dismissed") === "1"; } catch (e) {}
     if (dismissed) return;
